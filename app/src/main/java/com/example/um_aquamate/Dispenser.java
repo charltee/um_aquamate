@@ -26,6 +26,13 @@ public class Dispenser {
     public int reviewCount;
     public double latitude;
     public double longitude;
+    /** "0" = ground floor, "1,3" = 1st and 3rd floor, "all" = every floor, "" = not on a building floor. */
+    public String floors;
+    /** Where exactly in the building, e.g. "L1 near MM6". */
+    @ColumnInfo(name = "location_note")
+    public String locationNote;
+    /** True when the map position is a best guess that still needs checking on site. */
+    public boolean approximate;
 
     /** Distance from the user in metres, worked out from GPS at runtime (not stored). -1 = unknown. */
     @Ignore
@@ -33,20 +40,19 @@ public class Dispenser {
 
     public Dispenser() { }
 
+    /** A dispenser reported in the student survey: status assumed Working, no ratings or temperature data yet. */
     @Ignore
-    public Dispenser(@NonNull String id, String name, String facultyCode, String status,
-                     boolean hasCold, boolean hasHot, double rating, int reviewCount,
-                     double latitude, double longitude) {
+    public Dispenser(@NonNull String id, String name, String facultyCode, String floors,
+                     String locationNote, double latitude, double longitude, boolean approximate) {
         this.id = id;
         this.name = name;
         this.facultyCode = facultyCode;
-        this.status = status;
-        this.cold = hasCold;
-        this.hot = hasHot;
-        this.rating = rating;
-        this.reviewCount = reviewCount;
+        this.status = "Working";
+        this.floors = floors;
+        this.locationNote = locationNote;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.approximate = approximate;
     }
 
     @NonNull public String getId() { return id; }
@@ -73,6 +79,44 @@ public class Dispenser {
         if (cold && hot) return "Available: Cold, Hot & Room Temp";
         if (cold) return "Available: Cold & Room Temp";
         if (hot) return "Available: Hot & Room Temp";
-        return "Available: Room Temp Only";
+        return "Water temperature not recorded yet";
+    }
+
+    public String getFloors() { return floors == null ? "" : floors; }
+    public String getLocationNote() { return locationNote == null ? "" : locationNote; }
+    public boolean isApproximate() { return approximate; }
+
+    /** Floor numbers to highlight on the 3D map; empty for "all" (handled separately) or no floor. */
+    public java.util.List<Integer> getFloorList() {
+        java.util.List<Integer> list = new java.util.ArrayList<>();
+        if (floors == null || floors.isEmpty() || "all".equals(floors)) return list;
+        for (String f : floors.split(",")) {
+            try { list.add(Integer.parseInt(f.trim())); } catch (NumberFormatException ignored) { }
+        }
+        return list;
+    }
+
+    public boolean isAllFloors() { return "all".equals(floors); }
+
+    /** "Ground floor", "Floors 1 & 3", "Every floor", or "" when not inside a building. */
+    public String getFloorsText() {
+        if (isAllFloors()) return "Every floor";
+        java.util.List<Integer> list = getFloorList();
+        if (list.isEmpty()) return "";
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (int f : list) names.add(f == 0 ? "Ground" : String.valueOf(f));
+        String joined;
+        if (names.size() == 1) joined = names.get(0);
+        else joined = String.join(", ", names.subList(0, names.size() - 1)) + " & " + names.get(names.size() - 1);
+        if (list.size() == 1 && list.get(0) == 0) return "Ground floor";
+        return (list.size() == 1 ? "Floor " : "Floors ") + joined;
+    }
+
+    /** Floors plus the location note, e.g. "Floors 1 & 3 • L1 near MM6". */
+    public String getWhereText() {
+        String a = getFloorsText(), b = getLocationNote();
+        if (a.isEmpty()) return b;
+        if (b.isEmpty()) return a;
+        return a + " • " + b;
     }
 }

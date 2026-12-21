@@ -43,9 +43,13 @@ public class DispenserDetailFragment extends Fragment {
             if (dispenser == null) return;
 
             tvTitle.setText(dispenser.getName());
-            tvTemp.setText(dispenser.getTempSummary());
-            tvCleanliness.setText(String.format("Cleanliness Rating: %.1f / 5.0 (%d reviews)",
-                    dispenser.getRating(), dispenser.getReviewCount()));
+            String where = dispenser.getWhereText();
+            tvTemp.setText((where.isEmpty() ? "" : where + "\n") + dispenser.getTempSummary()
+                    + (dispenser.isApproximate() ? "\nMap position is approximate" : ""));
+            tvCleanliness.setText(dispenser.getReviewCount() == 0
+                    ? "Cleanliness Rating: no ratings yet"
+                    : String.format(java.util.Locale.US, "Cleanliness Rating: %.1f / 5.0 (%d reviews)",
+                            dispenser.getRating(), dispenser.getReviewCount()));
             btnDirections.setText(dispenser.getDistanceMeters() >= 0
                     ? "Walk Here (" + dispenser.getDistanceText() + ")"
                     : "Walk Here");

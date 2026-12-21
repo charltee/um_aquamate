@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -31,6 +32,9 @@ import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class ReportIssueFragment extends Fragment {
 
@@ -81,16 +85,27 @@ public class ReportIssueFragment extends Fragment {
         EditText etNotes = view.findViewById(R.id.etReportNotes);
         Button btnSubmit = view.findViewById(R.id.btnSubmitReport);
 
+        // Location dropdown lists every dispenser in the database, A to Z
+        ArrayAdapter<String> locationAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_spinner_item, new ArrayList<>());
+        locationAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerLocation.setAdapter(locationAdapter);
+        viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> {
+            if (list == null) return;
+            Object current = spinnerLocation.getSelectedItem();
+            List<String> names = new ArrayList<>();
+            for (Dispenser d : list) names.add(d.getName());
+            Collections.sort(names);
+            locationAdapter.clear();
+            locationAdapter.addAll(names);
+            if (current != null) selectLocation(spinnerLocation, current.toString());
+            String target = viewModel.getPreselectedReportLocation().getValue();
+            if (target != null) selectLocation(spinnerLocation, target);
+        });
+
         // Pre-select the location when coming from a dispenser's detail screen
         viewModel.getPreselectedReportLocation().observe(getViewLifecycleOwner(), target -> {
-            if (target == null) return;
-            String[] locations = getResources().getStringArray(R.array.um_locations);
-            for (int i = 0; i < locations.length; i++) {
-                if (locations[i].equalsIgnoreCase(target)) {
-                    spinnerLocation.setSelection(i);
-                    break;
-                }
-            }
+            if (target != null) selectLocation(spinnerLocation, target);
         });
 
         btnCapture.setOnClickListener(v -> {
@@ -107,6 +122,10 @@ public class ReportIssueFragment extends Fragment {
             if (selectedRadioId == -1) {
                 Toast.makeText(requireContext(),
                         "Please select an issue category before submitting.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (spinnerLocation.getSelectedItem() == null) {
+                Toast.makeText(requireContext(), "Locations are still loading, try again.", Toast.LENGTH_SHORT).show();
                 return;
             }
             String location = spinnerLocation.getSelectedItem().toString();
@@ -159,6 +178,15 @@ public class ReportIssueFragment extends Fragment {
                     aiLabels = null;
                     tvAiResult.setText("AI analysis failed: " + e.getMessage());
                 });
+    }
+
+    private static void selectLocation(Spinner spinner, String name) {
+        for (int i = 0; i < spinner.getCount(); i++) {
+            if (name.equalsIgnoreCase(String.valueOf(spinner.getItemAtPosition(i)))) {
+                spinner.setSelection(i);
+                return;
+            }
+        }
     }
 
     /** Saves the photo as a JPEG in the app's private storage and returns its path. */

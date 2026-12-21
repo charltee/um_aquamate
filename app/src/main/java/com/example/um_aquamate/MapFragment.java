@@ -35,7 +35,10 @@ import org.maplibre.android.style.layers.SymbolLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.FeatureCollection;
+import org.maplibre.geojson.Geometry;
+import org.maplibre.geojson.MultiPolygon;
 import org.maplibre.geojson.Point;
+import org.maplibre.geojson.Polygon;
 
 /**
  * Campus map: a tilted 3D OpenStreetMap view (MapLibre + OpenFreeMap tiles, no API key)
@@ -53,6 +56,17 @@ public class MapFragment extends Fragment {
     private static final String LABEL_LAYER = "dispensers-label";
     private static final String USER_SOURCE = "user-src";
     private static final String USER_LAYER = "user-layer";
+    private static final String FLOOR_SOURCE = "floor-src";
+    private static final String FLOOR_LAYER = "floor-layer";
+    /** Typical height of one storey, used to place the coloured floor bands. */
+    private static final float FLOOR_HEIGHT_M = 3.5f;
+    /** 3D building layers to look in when finding the building a dispenser sits in. */
+    private static final String[] BUILDING_LAYERS = {"building-3d", "um-buildings-3d", "building"};
+
+    /** Floor-band features already worked out, by dispenser id. */
+    private final java.util.Map<String, List<Feature>> floorBands = new java.util.HashMap<>();
+    /** True when the bands on the map are out of date (avoids redrawing on every idle frame). */
+    private boolean bandsDirty = true;
 
     private AquaMateViewModel viewModel;
     private String currentTempFilter = "ALL";
@@ -84,9 +98,15 @@ public class MapFragment extends Fragment {
         btnHot = view.findViewById(R.id.btnFilterHot);
         btnOpenPin = view.findViewById(R.id.btnOpenPinDetail);
 
-        String[] locations = getResources().getStringArray(R.array.um_locations);
-        actvSearch.setAdapter(new ArrayAdapter<>(requireContext(),
-                android.R.layout.simple_dropdown_item_1line, locations));
+        // Search suggestions come from the dispensers in the database
+        ArrayAdapter<String> searchAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_dropdown_item_1line, new ArrayList<>());
+        actvSearch.setAdapter(searchAdapter);
+        viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> {
+            if (list == null) return;
+            searchAdapter.clear();
+            for (Dispenser d : list) searchAdapter.add(d.getName());
+        });
         actvSearch.setOnItemClickListener((parent, v, position, id) -> {
             currentSearchQuery = (String) parent.getItemAtPosition(position);
             applyMapFilters();
@@ -117,7 +137,11 @@ public class MapFragment extends Fragment {
                     .target(UM_CENTRE).zoom(16.0).tilt(55.0).bearing(-20.0).build());
             map.setStyle(new Style.Builder().fromUri(STYLE_URL), this::onStyleLoaded);
             map.addOnMapClickListener(this::onMapClick);
+            // Buildings can only be found once they are on screen, so retry after each pan/zoom.
+            map.addOnCameraIdleListener(this::updateFloorHighlights);
         });
+        // Also retry whenever the map finishes drawing (e.g. after the 3D tiles first load).
+        mapView.addOnDidBecomeIdleListener(this::updateFloorHighlights);
 
         viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> applyMapFilters());
         viewModel.getUserLocation().observe(getViewLifecycleOwner(), loc -> drawUserLocation());
@@ -126,6 +150,16 @@ public class MapFragment extends Fragment {
     private void onStyleLoaded(Style style) {
         mapStyle = style;
         add3dBuildingsIfMissing(style);
+
+        // Coloured bands showing which floors of a building have a dispenser
+        style.addSource(new GeoJsonSource(FLOOR_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
+        FillExtrusionLayer floorLayer = new FillExtrusionLayer(FLOOR_LAYER, FLOOR_SOURCE);
+        floorLayer.setProperties(
+                PropertyFactory.fillExtrusionColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.fillExtrusionBase(Expression.get("base")),
+                PropertyFactory.fillExtrusionHeight(Expression.get("top")),
+                PropertyFactory.fillExtrusionOpacity(0.9f));
+        style.addLayer(floorLayer);
 
         style.addSource(new GeoJsonSource(DISPENSER_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
         style.addLayer(new CircleLayer(DISPENSER_LAYER, DISPENSER_SOURCE).withProperties(
@@ -153,6 +187,7 @@ public class MapFragment extends Fragment {
 
         drawDispensers();
         drawUserLocation();
+        updateFloorHighlights();
     }
 
     /** The Liberty style normally has 3D buildings; add our own extrusion layer if it doesn't. */
@@ -233,6 +268,9 @@ public class MapFragment extends Fragment {
             btnOpenPin.setText("No Dispensers Match Filter");
         }
         drawDispensers();
+        floorBands.clear(); // statuses or filter changed: rebuild the bands
+        bandsDirty = true;
+        updateFloorHighlights();
     }
 
     private void drawDispensers() {
@@ -256,6 +294,102 @@ public class MapFragment extends Fragment {
         Location loc = viewModel.getUserLocation().getValue();
         if (source == null || loc == null) return;
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(loc.getLongitude(), loc.getLatitude())));
+    }
+
+    /**
+     * For each visible dispenser with known floors, finds the 3D building under it and adds a
+     * coloured band (slightly wider than the building) at each of those floors.
+     */
+    private void updateFloorHighlights() {
+        if (map == null || mapStyle == null) return;
+        GeoJsonSource source = mapStyle.getSourceAs(FLOOR_SOURCE);
+        if (source == null) return;
+
+        List<String> layers = new ArrayList<>();
+        for (String id : BUILDING_LAYERS) if (mapStyle.getLayer(id) != null) layers.add(id);
+        if (layers.isEmpty()) return;
+        String[] layerIds = layers.toArray(new String[0]);
+
+        for (Dispenser d : visibleDispensers) {
+            if (floorBands.containsKey(d.getId())) continue;
+            if (d.isApproximate() || (!d.isAllFloors() && d.getFloorList().isEmpty())) continue;
+
+            PointF screen = map.getProjection().toScreenLocation(new LatLng(d.getLatitude(), d.getLongitude()));
+            if (screen.x < 0 || screen.y < 0 || screen.x > mapView.getWidth() || screen.y > mapView.getHeight()) continue;
+            List<Feature> hits = map.queryRenderedFeatures(screen, layerIds);
+            Polygon footprint = null;
+            double buildingHeight = 0;
+            for (Feature f : hits) {
+                footprint = firstPolygon(f.geometry());
+                if (footprint != null) {
+                    if (f.hasProperty("render_height")) buildingHeight = f.getNumberProperty("render_height").doubleValue();
+                    break;
+                }
+            }
+            if (footprint == null) continue; // building not drawn yet; try again after the next pan
+
+            int levels = Math.max(1, (int) Math.round(buildingHeight / FLOOR_HEIGHT_M));
+            List<Integer> floors = d.isAllFloors() ? range(levels) : d.getFloorList();
+            // OpenStreetMap heights are sometimes too low (e.g. a 7th-floor dispenser on a "4-storey"
+            // block), so squeeze the storeys to fit inside the building's drawn height.
+            int maxFloor = 0;
+            for (int f : floors) maxFloor = Math.max(maxFloor, f);
+            float storey = buildingHeight > 0
+                    ? (float) (buildingHeight / Math.max(levels, maxFloor + 1))
+                    : FLOOR_HEIGHT_M;
+            Polygon band = scale(footprint, 1.06);
+            List<Feature> bands = new ArrayList<>();
+            for (int floor : floors) {
+                Feature f = Feature.fromGeometry(band);
+                f.addNumberProperty("base", floor * storey + storey * 0.1f);
+                f.addNumberProperty("top", (floor + 1) * storey - storey * 0.1f);
+                f.addStringProperty("color", "Working".equalsIgnoreCase(d.getStatus()) ? "#1E88E5" : statusColor(d));
+                bands.add(f);
+            }
+            floorBands.put(d.getId(), bands);
+            bandsDirty = true;
+        }
+        if (!bandsDirty) return;
+        bandsDirty = false;
+
+        List<Feature> all = new ArrayList<>();
+        for (Dispenser d : visibleDispensers) {
+            List<Feature> b = floorBands.get(d.getId());
+            if (b != null) all.addAll(b);
+        }
+        source.setGeoJson(FeatureCollection.fromFeatures(all));
+    }
+
+    private static List<Integer> range(int n) {
+        List<Integer> l = new ArrayList<>();
+        for (int i = 0; i < n; i++) l.add(i);
+        return l;
+    }
+
+    @Nullable
+    private static Polygon firstPolygon(@Nullable Geometry g) {
+        if (g instanceof Polygon) return (Polygon) g;
+        if (g instanceof MultiPolygon) {
+            List<Polygon> polys = ((MultiPolygon) g).polygons();
+            return polys.isEmpty() ? null : polys.get(0);
+        }
+        return null;
+    }
+
+    /** Enlarges the outer ring around its centre so the band shows outside the building's walls. */
+    private static Polygon scale(Polygon p, double factor) {
+        List<Point> ring = p.coordinates().get(0);
+        double cx = 0, cy = 0;
+        for (Point pt : ring) { cx += pt.longitude(); cy += pt.latitude(); }
+        cx /= ring.size();
+        cy /= ring.size();
+        List<Point> out = new ArrayList<>();
+        for (Point pt : ring) {
+            out.add(Point.fromLngLat(cx + (pt.longitude() - cx) * factor, cy + (pt.latitude() - cy) * factor));
+        }
+        List<List<Point>> rings = new ArrayList<>();
+        rings.add(out);
+        return Polygon.fromLngLats(rings);
     }
 
     private static String statusColor(Dispenser d) {

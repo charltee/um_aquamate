@@ -73,8 +73,7 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="6dp"
-            android:background="@color/card_white"
-            android:entries="@array/um_locations" />
+            android:background="@color/card_white" />
 
         <TextView
             android:layout_width="match_parent"

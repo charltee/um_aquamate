@@ -47,16 +47,5 @@
     <!-- Accessibility Content Descriptions -->
     <string name="desc_dispenser_photo">Photograph of water dispenser</string>
     <string name="desc_status_icon">Operational status icon</string>
-
-    <!-- UM Locations Array for Spinner -->
-    <string-array name="um_locations">
-        <item>FSKTM - Block A (Ground Floor)</item>
-        <item>FSKTM - Block B (Level 1)</item>
-        <item>Main Library (Perpustakaan Utama)</item>
-        <item>KK8 (Kolej Kediaman Kinabalu) - Block B</item>
-        <item>KK12 (Kolej Kediaman Raja Dr. Nazrin Shah)</item>
-        <item>Faculty of Engineering - Block J</item>
-        <item>Faculty of Science - Dewan Kuliah 1</item>
-    </string-array>
     <string name="ai_hint">Take a photo to get an AI suggestion.</string>
 </resources>

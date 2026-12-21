@@ -104,8 +104,10 @@ public class DispenserListFragment extends Fragment {
                 }
 
                 String distance = d.getDistanceMeters() >= 0 ? d.getDistanceText() + " away" : "distance unknown";
-                tvSubtitle.setText(String.format("%s  •  %s  •  %s",
-                        statusIcon, distance, d.getTempSummary()));
+                String where = d.getFloorsText();
+                tvSubtitle.setText(where.isEmpty()
+                        ? String.format("%s  •  %s", statusIcon, distance)
+                        : String.format("%s  •  %s  •  %s", statusIcon, distance, where));
                 tvSubtitle.setTextColor(ContextCompat.getColor(requireContext(), colorRes));
 
                 return rowLayout;
