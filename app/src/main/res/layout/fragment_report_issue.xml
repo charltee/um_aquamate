@@ -49,6 +49,16 @@
             android:text="@string/btn_take_photo"
             android:textColor="@color/white" />
 
+        <!-- What the on-device AI (ML Kit) saw in the photo -->
+        <TextView
+            android:id="@+id/tvAiResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/ai_hint"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

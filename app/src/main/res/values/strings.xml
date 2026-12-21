@@ -13,22 +13,22 @@
     <string name="filter_all">All</string>
     <string name="filter_cold">Cold Water</string>
     <string name="filter_hot">Hot Water</string>
-    <string name="btn_view_sample_pin">Inspect Nearest Pin (FSKTM)</string>
+    <string name="btn_view_sample_pin">Open Nearest Dispenser</string>
 
     <!-- Detail Screen -->
     <string name="detail_title">FSKTM Block A - Ground Floor</string>
     <string name="detail_status">Status: Working Properly</string>
     <string name="detail_temp">Available: Cold &amp; Room Temp</string>
     <string name="detail_cleanliness">Cleanliness Rating: 4.6 / 5.0 (28 reviews)</string>
-    <string name="btn_directions">Walk Here (120m)</string>
+    <string name="btn_directions">Walk Here</string>
     <string name="btn_report_this">Report Issue at This Dispenser</string>
 
     <!-- Report Screen (AI Feature) -->
     <string name="report_heading">Report Dispenser Issue</string>
-    <string name="report_subtitle">Snap a photo—our AI categorizes leaks or damage for JPPHB.</string>
+    <string name="report_subtitle">Snap a photo and on-device AI suggests the issue type. You can always change it.</string>
     <string name="btn_take_photo">Capture Dispenser Photo</string>
     <string name="label_location">Select UM Location</string>
-    <string name="label_issue_type">Issue Category (Auto-filled by AI or Manual)</string>
+    <string name="label_issue_type">Issue Category (AI suggestion or your choice)</string>
     <string name="issue_leak">Water Leak / Pipe Damage</string>
     <string name="issue_dirty">Dirty / Unhygienic Area</string>
     <string name="issue_empty">No Water / Power Off</string>
@@ -41,7 +41,7 @@
     <!-- Profile Screen -->
     <string name="profile_heading">Student Sustainability Profile</string>
     <string name="profile_name">UM Student Contributor</string>
-    <string name="profile_stats">14 Reports Verified • ~42 Plastic Bottles Saved</string>
+    <string name="profile_stats">0 reports submitted</string>
     <string name="switch_large_text">High-Contrast / Large Text Mode</string>
 
     <!-- Accessibility Content Descriptions -->
@@ -58,6 +58,5 @@
         <item>Faculty of Engineering - Block J</item>
         <item>Faculty of Science - Dewan Kuliah 1</item>
     </string-array>
-    <!-- TODO: Remove or change this placeholder text -->
-    <string name="hello_blank_fragment">Hello blank fragment</string>
+    <string name="ai_hint">Take a photo to get an AI suggestion.</string>
 </resources>

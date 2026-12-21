@@ -103,8 +103,9 @@ public class DispenserListFragment extends Fragment {
                     colorRes = R.color.status_broken;
                 }
 
-                tvSubtitle.setText(String.format("%s  •  %dm away  •  %s",
-                        statusIcon, d.getDistanceMeters(), d.getTempSummary()));
+                String distance = d.getDistanceMeters() >= 0 ? d.getDistanceText() + " away" : "distance unknown";
+                tvSubtitle.setText(String.format("%s  •  %s  •  %s",
+                        statusIcon, distance, d.getTempSummary()));
                 tvSubtitle.setTextColor(ContextCompat.getColor(requireContext(), colorRes));
 
                 return rowLayout;
@@ -129,7 +130,7 @@ public class DispenserListFragment extends Fragment {
                     NavHostFragment.findNavController(DispenserListFragment.this)
                             .navigate(R.id.action_dispenserListFragment_to_dispenserDetailFragment);
                 } catch (Exception e) {
-                    Toast.makeText(requireContext(), "无法打开详情页: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(requireContext(), "Could not open dispenser details: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 }
             }
         });

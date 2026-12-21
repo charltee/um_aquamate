@@ -72,7 +72,7 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Map Container (Backend teammate will attach SupportMapFragment here) -->
+    <!-- Google Map (SupportMapFragment is added here by MapFragment) -->
     <FrameLayout
         android:id="@+id/mapContainer"
         android:layout_width="0dp"
@@ -83,21 +83,9 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/llFilterRow">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:drawablePadding="8dp"
-            android:gravity="center"
-            android:text="Universiti Malaya Interactive Map\n(Google Maps SDK View)"
-            android:textColor="@color/um_blue_dark"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:drawableTopCompat="@drawable/ic_water_drop" />
     </FrameLayout>
 
-    <!-- Button to Simulate Tapping a Map Pin & Opening Detail Screen -->
+    <!-- Opens the nearest dispenser that matches the search and filter -->
     <Button
         android:id="@+id/btnOpenPinDetail"
         android:layout_width="0dp"

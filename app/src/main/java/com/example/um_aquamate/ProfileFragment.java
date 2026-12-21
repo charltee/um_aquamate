@@ -29,15 +29,14 @@ public class ProfileFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(requireActivity()).get(AquaMateViewModel.class);
 
-        // Note: Add android:id="@+id/tvProfileStats" to the stats TextView in fragment_profile.xml
         TextView tvStats = view.findViewById(R.id.tvProfileStats);
         SwitchCompat switchAccessibility = view.findViewById(R.id.switchAccessibility);
 
-        // Observe live report count & plastic bottles saved
+        // Observe live report count from the database
         viewModel.getReportCount().observe(getViewLifecycleOwner(), count -> {
             if (tvStats != null && count != null) {
-                int bottlesSaved = count * 3;
-                tvStats.setText(count + " Reports Verified • ~" + bottlesSaved + " Plastic Bottles Saved");
+                // Real count of reports saved in the local database
+                tvStats.setText(count == 1 ? "1 report submitted" : count + " reports submitted");
             }
         });
 

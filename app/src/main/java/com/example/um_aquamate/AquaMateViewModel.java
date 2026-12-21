@@ -1,37 +1,108 @@
 package com.example.um_aquamate;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Application;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
-import androidx.lifecycle.ViewModel;
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
-public class AquaMateViewModel extends ViewModel {
+/**
+ * Shared state for all screens. Dispensers and reports come from the Room database,
+ * and each dispenser's distance is worked out from the phone's GPS location.
+ */
+public class AquaMateViewModel extends AndroidViewModel {
 
-    private final MutableLiveData<List<Dispenser>> dispenserList = new MutableLiveData<>();
-    private final MutableLiveData<Dispenser> selectedDispenser = new MutableLiveData<>();
+    private final AquaMateDao dao;
+    private final FusedLocationProviderClient locationClient;
+
+    private final LiveData<List<Dispenser>> storedDispensers;
+    private final MutableLiveData<Location> userLocation = new MutableLiveData<>();
+    private final MediatorLiveData<List<Dispenser>> dispenserList = new MediatorLiveData<>();
+
+    private final MutableLiveData<String> selectedId = new MutableLiveData<>("1");
+    private final MediatorLiveData<Dispenser> selectedDispenser = new MediatorLiveData<>();
+
     private final MutableLiveData<String> preselectedReportLocation = new MutableLiveData<>();
-    private final MutableLiveData<Integer> reportCount = new MutableLiveData<>(14);
     private final MutableLiveData<Boolean> highContrastMode = new MutableLiveData<>(false);
+    private final LiveData<Integer> reportCount;
 
-    public AquaMateViewModel() {
-        // Seed initial Universiti Malaya campus dispenser data
-        List<Dispenser> initialData = new ArrayList<>();
-        initialData.add(new Dispenser("1", "FSKTM - Block A (Ground Floor)", "FSKTM", "Working", true, false, 4.6, 28, 120, 3.1282, 101.6506));
-        initialData.add(new Dispenser("2", "FSKTM - Block B (Level 1)", "FSKTM", "Working", true, true, 4.8, 19, 180, 3.1285, 101.6510));
-        initialData.add(new Dispenser("3", "Main Library (Perpustakaan Utama)", "LIBRARY", "Warning", true, false, 3.9, 42, 350, 3.1209, 101.6538));
-        initialData.add(new Dispenser("4", "KK8 (Kolej Kediaman Kinabalu) - Block B", "KK8", "Working", true, true, 4.5, 31, 600, 3.1245, 101.6482));
-        initialData.add(new Dispenser("5", "KK12 (Kolej Kediaman Raja Dr. Nazrin Shah)", "KK12", "Working", true, true, 4.7, 54, 750, 3.1298, 101.6455));
-        initialData.add(new Dispenser("6", "Faculty of Engineering - Block J", "FK", "Broken", false, false, 2.8, 15, 480, 3.1180, 101.6525));
-        initialData.add(new Dispenser("7", "Faculty of Science - Dewan Kuliah 1", "FS", "Working", true, false, 4.4, 22, 410, 3.1221, 101.6552));
+    public AquaMateViewModel(@NonNull Application app) {
+        super(app);
+        dao = AppDatabase.get(app).dao();
+        locationClient = LocationServices.getFusedLocationProviderClient(app);
 
-        dispenserList.setValue(initialData);
-        selectedDispenser.setValue(initialData.get(0));
+        storedDispensers = dao.observeDispensers();
+        reportCount = dao.observeReportCount();
+
+        dispenserList.addSource(storedDispensers, list -> rebuildList());
+        dispenserList.addSource(userLocation, loc -> rebuildList());
+
+        selectedDispenser.addSource(dispenserList, list -> updateSelected());
+        selectedDispenser.addSource(selectedId, id -> updateSelected());
     }
+
+    /** Copies the stored dispensers, adds distance from the user, and sorts nearest first. */
+    private void rebuildList() {
+        List<Dispenser> stored = storedDispensers.getValue();
+        if (stored == null) return;
+        List<Dispenser> result = new ArrayList<>(stored);
+        Location here = userLocation.getValue();
+        if (here != null) {
+            float[] out = new float[1];
+            for (Dispenser d : result) {
+                Location.distanceBetween(here.getLatitude(), here.getLongitude(),
+                        d.getLatitude(), d.getLongitude(), out);
+                d.distanceMeters = Math.round(out[0]);
+            }
+            Collections.sort(result, Comparator.comparingInt(Dispenser::getDistanceMeters));
+        }
+        dispenserList.setValue(result);
+    }
+
+    private void updateSelected() {
+        List<Dispenser> list = dispenserList.getValue();
+        String id = selectedId.getValue();
+        if (list == null || id == null) return;
+        for (Dispenser d : list) {
+            if (d.getId().equals(id)) {
+                selectedDispenser.setValue(d);
+                return;
+            }
+        }
+    }
+
+    /** Asks the fused location provider for the current position. Call after permission is granted. */
+    @SuppressLint("MissingPermission")
+    public void refreshLocation() {
+        boolean fine = ContextCompat.checkSelfPermission(getApplication(),
+                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(getApplication(),
+                Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) return;
+        locationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                .addOnSuccessListener(location -> {
+                    if (location != null) userLocation.setValue(location);
+                });
+    }
+
+    public LiveData<Location> getUserLocation() { return userLocation; }
 
     public LiveData<List<Dispenser>> getDispenserList() { return dispenserList; }
     public LiveData<Dispenser> getSelectedDispenser() { return selectedDispenser; }
-    public void selectDispenser(Dispenser dispenser) { selectedDispenser.setValue(dispenser); }
+    public void selectDispenser(Dispenser dispenser) { selectedId.setValue(dispenser.getId()); }
 
     public LiveData<String> getPreselectedReportLocation() { return preselectedReportLocation; }
     public void setPreselectedReportLocation(String location) { preselectedReportLocation.setValue(location); }
@@ -40,23 +111,23 @@ public class AquaMateViewModel extends ViewModel {
     public LiveData<Boolean> getHighContrastMode() { return highContrastMode; }
     public void setHighContrastMode(boolean enabled) { highContrastMode.setValue(enabled); }
 
-    // Updates dispenser status when a student submits a maintenance report
-    public void submitIssueReport(String locationName, String issueCategory) {
-        List<Dispenser> current = dispenserList.getValue();
-        if (current != null) {
-            for (Dispenser d : current) {
-                if (d.getName().equalsIgnoreCase(locationName)) {
-                    if (issueCategory.contains("No Water") || issueCategory.contains("Leak")) {
-                        d.setStatus("Broken");
-                    } else {
-                        d.setStatus("Warning");
-                    }
-                    break;
-                }
-            }
-            dispenserList.setValue(current); // Notify observers
-        }
-        Integer count = reportCount.getValue();
-        reportCount.setValue((count != null ? count : 0) + 1);
+    /** Saves the report and marks the dispenser as Broken or Needs Attention. Runs off the main thread. */
+    public void submitIssueReport(String locationName, String issueCategory, String notes,
+                                  String photoPath, String aiLabels) {
+        IssueReport report = new IssueReport();
+        report.locationName = locationName;
+        report.category = issueCategory;
+        report.notes = notes;
+        report.photoPath = photoPath;
+        report.aiLabels = aiLabels;
+        report.createdAt = System.currentTimeMillis();
+
+        String newStatus = (issueCategory.contains("No Water") || issueCategory.contains("Leak"))
+                ? "Broken" : "Warning";
+
+        AppDatabase.IO.execute(() -> {
+            dao.insertReport(report);
+            dao.updateStatusByName(locationName, newStatus);
+        });
     }
 }

@@ -46,7 +46,9 @@ public class DispenserDetailFragment extends Fragment {
             tvTemp.setText(dispenser.getTempSummary());
             tvCleanliness.setText(String.format("Cleanliness Rating: %.1f / 5.0 (%d reviews)",
                     dispenser.getRating(), dispenser.getReviewCount()));
-            btnDirections.setText(String.format("Walk Here (%dm)", dispenser.getDistanceMeters()));
+            btnDirections.setText(dispenser.getDistanceMeters() >= 0
+                    ? "Walk Here (" + dispenser.getDistanceText() + ")"
+                    : "Walk Here");
 
             // Update status text & accessible color
             int colorRes;
