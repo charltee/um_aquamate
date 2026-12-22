@@ -1,61 +1,106 @@
 package com.example.um_aquamate;
 
-import android.content.res.ColorStateList;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.PointF;
 import android.location.Location;
+import android.net.Uri;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
+import android.widget.Filter;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraPosition;
+import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLng;
+import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
 import org.maplibre.android.style.expressions.Expression;
 import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillExtrusionLayer;
+import org.maplibre.android.style.layers.FillLayer;
+import org.maplibre.android.style.layers.LineLayer;
+import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
 import org.maplibre.android.style.layers.SymbolLayer;
 import org.maplibre.android.style.sources.GeoJsonSource;
 import org.maplibre.geojson.Feature;
 import org.maplibre.geojson.FeatureCollection;
 import org.maplibre.geojson.Geometry;
+import org.maplibre.geojson.LineString;
 import org.maplibre.geojson.MultiPolygon;
 import org.maplibre.geojson.Point;
 import org.maplibre.geojson.Polygon;
 
 /**
- * Campus map: a tilted 3D OpenStreetMap view (MapLibre + OpenFreeMap tiles, no API key)
- * with a coloured dot for each dispenser. Tap a dot to open that dispenser.
+ * Campus map: a tilted 3D OpenStreetMap view (MapLibre + OpenFreeMap tiles, no API key),
+ * locked to the UM campus. Everything outside campus is covered, the user is shown as a
+ * "You are here" dot, and the app can walk the user to the closest dispenser.
  */
 public class MapFragment extends Fragment {
 
     /** Free OpenStreetMap vector style with 3D buildings. Attribution is shown by MapLibre. */
     private static final String STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+    /** Free OpenStreetMap walking router (FOSSGIS OSRM, foot profile). */
+    private static final String ROUTE_URL =
+            "https://routing.openstreetmap.de/routed-foot/route/v1/foot/%f,%f;%f,%f?overview=full&geometries=geojson";
     /** Roughly the middle of the UM campus. */
     private static final LatLng UM_CENTRE = new LatLng(3.1235, 101.6525);
+    /** The camera can't be moved outside this box. */
+    private static final LatLngBounds UM_BOUNDS = LatLngBounds.from(3.1350, 101.6645, 3.1135, 101.6380);
+    /** Approximate UM campus outline (lng, lat). Everything outside it is hidden. */
+    private static final double[][] UM_OUTLINE = {
+            {101.6440, 3.1345}, {101.6560, 3.1345}, {101.6625, 3.1340}, {101.6640, 3.1290},
+            {101.6640, 3.1240}, {101.6625, 3.1185}, {101.6600, 3.1150}, {101.6560, 3.1140},
+            {101.6500, 3.1145}, {101.6450, 3.1165}, {101.6395, 3.1180}, {101.6385, 3.1220},
+            {101.6415, 3.1255}, {101.6450, 3.1290}, {101.6440, 3.1345}};
+    /** Average walking speed, used when the router can't be reached. */
+    private static final double WALK_SPEED_MPS = 1.3;
 
+    private static final String MASK_SOURCE = "um-mask-src";
+    private static final String MASK_LAYER = "um-mask";
+    private static final String OUTLINE_LAYER = "um-outline";
+    private static final String ROUTE_SOURCE = "route-src";
+    private static final String ROUTE_CASING = "route-casing";
+    private static final String ROUTE_LAYER = "route-line";
     private static final String DISPENSER_SOURCE = "dispensers-src";
     private static final String DISPENSER_LAYER = "dispensers-layer";
     private static final String LABEL_LAYER = "dispensers-label";
     private static final String USER_SOURCE = "user-src";
+    private static final String USER_HALO = "user-halo";
     private static final String USER_LAYER = "user-layer";
+    private static final String USER_LABEL = "user-label";
     private static final String FLOOR_SOURCE = "floor-src";
     private static final String FLOOR_LAYER = "floor-layer";
     /** Typical height of one storey, used to place the coloured floor bands. */
@@ -68,13 +113,22 @@ public class MapFragment extends Fragment {
     /** True when the bands on the map are out of date (avoids redrawing on every idle frame). */
     private boolean bandsDirty = true;
 
-    private AquaMateViewModel viewModel;
-    private String currentTempFilter = "ALL";
-    private String currentSearchQuery = "";
-    private Dispenser highlightedDispenser;
-    private final List<Dispenser> visibleDispensers = new ArrayList<>();
+    private final ExecutorService routeExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private Button btnAll, btnCold, btnHot, btnOpenPin;
+    private AquaMateViewModel viewModel;
+    private final List<Dispenser> visibleDispensers = new ArrayList<>();
+    /** Dispenser shown in the card (from search, a tap, or navigation). */
+    private Dispenser selected;
+    private boolean navigating;
+    private boolean centredOnUser;
+    private boolean warnedOffCampus;
+    private boolean pendingClosest;
+
+    private AutoCompleteTextView actvSearch;
+    private View card;
+    private TextView tvCardTitle, tvCardInfo;
+    private Button btnCardNavigate;
     private MapView mapView;
     private MapLibreMap map;
     private Style mapStyle;
@@ -92,47 +146,38 @@ public class MapFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(requireActivity()).get(AquaMateViewModel.class);
 
-        AutoCompleteTextView actvSearch = view.findViewById(R.id.actvCampusSearch);
-        btnAll = view.findViewById(R.id.btnFilterAll);
-        btnCold = view.findViewById(R.id.btnFilterCold);
-        btnHot = view.findViewById(R.id.btnFilterHot);
-        btnOpenPin = view.findViewById(R.id.btnOpenPinDetail);
+        actvSearch = view.findViewById(R.id.actvCampusSearch);
+        card = view.findViewById(R.id.cardDispenser);
+        tvCardTitle = view.findViewById(R.id.tvCardTitle);
+        tvCardInfo = view.findViewById(R.id.tvCardInfo);
+        btnCardNavigate = view.findViewById(R.id.btnCardNavigate);
+        Button btnCardDetails = view.findViewById(R.id.btnCardDetails);
+        Button btnCardClose = view.findViewById(R.id.btnCardClose);
+        Button btnClosest = view.findViewById(R.id.btnNavigateClosest);
+        Button btnReport = view.findViewById(R.id.btnOpenPinDetail);
+        FloatingActionButton fabMyLocation = view.findViewById(R.id.fabMyLocation);
 
-        // Search suggestions come from the dispensers in the database
-        ArrayAdapter<String> searchAdapter = new ArrayAdapter<>(requireContext(),
-                android.R.layout.simple_dropdown_item_1line, new ArrayList<>());
-        actvSearch.setAdapter(searchAdapter);
-        viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> {
-            if (list == null) return;
-            searchAdapter.clear();
-            for (Dispenser d : list) searchAdapter.add(d.getName());
-        });
-        actvSearch.setOnItemClickListener((parent, v, position, id) -> {
-            currentSearchQuery = (String) parent.getItemAtPosition(position);
-            applyMapFilters();
-        });
-        actvSearch.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                currentSearchQuery = s.toString().trim();
-                applyMapFilters();
-            }
-            @Override public void afterTextChanged(Editable s) {}
-        });
+        setUpSearch();
 
-        btnAll.setOnClickListener(v -> setFilter("ALL"));
-        btnCold.setOnClickListener(v -> setFilter("COLD"));
-        btnHot.setOnClickListener(v -> setFilter("HOT"));
-        btnOpenPin.setOnClickListener(v -> {
-            if (highlightedDispenser != null) openDetail(highlightedDispenser);
-            else Toast.makeText(requireContext(), "No matching dispenser found.", Toast.LENGTH_SHORT).show();
+        btnClosest.setOnClickListener(v -> navigateToClosest());
+        fabMyLocation.setOnClickListener(v -> centreOnUser(true));
+        btnCardNavigate.setOnClickListener(v -> {
+            if (selected == null) return;
+            if (navigating) openInGoogleMaps(selected);
+            else startNavigation(selected);
         });
+        btnCardDetails.setOnClickListener(v -> { if (selected != null) openDetail(selected); });
+        btnCardClose.setOnClickListener(v -> closeCard());
+        btnReport.setOnClickListener(v -> openReport());
 
         mapView = view.findViewById(R.id.mapView);
         mapView.onCreate(savedInstanceState);
         mapView.getMapAsync(m -> {
             map = m;
-            // Tilted, slightly rotated camera so buildings show in 3D
+            // Keep the camera on campus, close enough that the 3D buildings show
+            map.setLatLngBoundsForCameraTarget(UM_BOUNDS);
+            map.setMinZoomPreference(15.0);
+            map.setMaxZoomPreference(19.5);
             map.setCameraPosition(new CameraPosition.Builder()
                     .target(UM_CENTRE).zoom(16.0).tilt(55.0).bearing(-20.0).build());
             map.setStyle(new Style.Builder().fromUri(STYLE_URL), this::onStyleLoaded);
@@ -143,13 +188,330 @@ public class MapFragment extends Fragment {
         // Also retry whenever the map finishes drawing (e.g. after the 3D tiles first load).
         mapView.addOnDidBecomeIdleListener(this::updateFloorHighlights);
 
-        viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> applyMapFilters());
-        viewModel.getUserLocation().observe(getViewLifecycleOwner(), loc -> drawUserLocation());
+        viewModel.getDispenserList().observe(getViewLifecycleOwner(), list -> {
+            visibleDispensers.clear();
+            if (list != null) visibleDispensers.addAll(list);
+            drawDispensers();
+            floorBands.clear(); // statuses changed: rebuild the bands
+            bandsDirty = true;
+            updateFloorHighlights();
+            if (selected != null && !navigating) showCard(selected);
+        });
+        viewModel.getUserLocation().observe(getViewLifecycleOwner(), loc -> {
+            drawUserLocation();
+            if (!centredOnUser) centreOnUser(false); // start where the user is, like Google Maps
+            if (pendingClosest && loc != null) { pendingClosest = false; navigateToClosest(); }
+        });
+        viewModel.refreshLocation();
     }
+
+    // ---------------------------------------------------------------- search
+
+    private void setUpSearch() {
+        DispenserSearchAdapter adapter = new DispenserSearchAdapter(requireContext());
+        actvSearch.setAdapter(adapter);
+        viewModel.getDispenserList().observe(getViewLifecycleOwner(), adapter::setDispensers);
+
+        // Picking a suggestion flies the camera there and offers to navigate
+        actvSearch.setOnItemClickListener((parent, v, position, id) -> {
+            Dispenser d = findByName((String) parent.getItemAtPosition(position));
+            if (d != null) focusDispenser(d);
+        });
+        // Pressing search on the keyboard picks the best match
+        actvSearch.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && actionId != EditorInfo.IME_ACTION_DONE) return false;
+            Dispenser d = adapter.bestMatch(actvSearch.getText().toString());
+            if (d != null) focusDispenser(d);
+            else Toast.makeText(requireContext(), "No dispenser found on campus for that search.", Toast.LENGTH_SHORT).show();
+            return true;
+        });
+    }
+
+    @Nullable
+    private Dispenser findByName(String name) {
+        for (Dispenser d : visibleDispensers) if (d.getName().equals(name)) return d;
+        return null;
+    }
+
+    private void hideKeyboard() {
+        actvSearch.clearFocus();
+        actvSearch.dismissDropDown();
+        InputMethodManager imm = (InputMethodManager) requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(actvSearch.getWindowToken(), 0);
+    }
+
+    /** Suggests dispensers whose name or short code contains the text, e.g. "kk8" -> KK8 Block D, KK8 Surau. */
+    private static class DispenserSearchAdapter extends ArrayAdapter<String> {
+        private final List<Dispenser> all = new ArrayList<>();
+        private final List<String> shown = new ArrayList<>();
+
+        DispenserSearchAdapter(Context context) {
+            super(context, android.R.layout.simple_dropdown_item_1line);
+        }
+
+        void setDispensers(@Nullable List<Dispenser> list) {
+            all.clear();
+            if (list != null) all.addAll(list);
+        }
+
+        private static String norm(String s) {
+            return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        }
+
+        @Nullable
+        Dispenser bestMatch(String text) {
+            String q = norm(text);
+            if (q.isEmpty()) return null;
+            Dispenser contains = null;
+            for (Dispenser d : all) {
+                String name = norm(d.getName()), code = norm(d.getFacultyCode());
+                if (name.startsWith(q) || code.startsWith(q)) return d;
+                if (contains == null && (name.contains(q) || code.contains(q))) contains = d;
+            }
+            return contains;
+        }
+
+        @Override public int getCount() { return shown.size(); }
+        @Override public String getItem(int position) { return shown.get(position); }
+
+        @NonNull
+        @Override
+        public Filter getFilter() {
+            return new Filter() {
+                @Override
+                protected FilterResults performFiltering(CharSequence constraint) {
+                    List<String> out = new ArrayList<>();
+                    String q = constraint == null ? "" : norm(constraint.toString());
+                    if (!q.isEmpty()) {
+                        for (Dispenser d : new ArrayList<>(all)) {
+                            if (norm(d.getName()).contains(q) || norm(d.getFacultyCode()).contains(q)) out.add(d.getName());
+                        }
+                    }
+                    FilterResults r = new FilterResults();
+                    r.values = out;
+                    r.count = out.size();
+                    return r;
+                }
+
+                @Override
+                @SuppressWarnings("unchecked")
+                protected void publishResults(CharSequence constraint, FilterResults results) {
+                    shown.clear();
+                    if (results.values != null) shown.addAll((List<String>) results.values);
+                    if (shown.isEmpty()) notifyDataSetInvalidated(); else notifyDataSetChanged();
+                }
+            };
+        }
+    }
+
+    // ---------------------------------------------------------------- card, camera, navigation
+
+    /** Flies the camera to a dispenser and shows its card with a Navigate option. */
+    private void focusDispenser(Dispenser d) {
+        hideKeyboard();
+        clearRoute();
+        navigating = false;
+        selected = d;
+        showCard(d);
+        if (map != null) {
+            map.animateCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder()
+                    .target(new LatLng(d.getLatitude(), d.getLongitude()))
+                    .zoom(18.0).tilt(55.0).build()), 1200);
+        }
+    }
+
+    private void showCard(Dispenser d) {
+        tvCardTitle.setText(d.getName());
+        StringBuilder info = new StringBuilder();
+        if (d.getDistanceMeters() >= 0) info.append(d.getDistanceText()).append(" away");
+        String where = d.getWhereText();
+        if (!where.isEmpty()) info.append(info.length() > 0 ? " • " : "").append(where);
+        if (!"Working".equalsIgnoreCase(d.getStatus())) info.append(info.length() > 0 ? " • " : "").append("Status: ").append(d.getStatus());
+        tvCardInfo.setText(info.length() > 0 ? info : "On campus");
+        btnCardNavigate.setText("Navigate");
+        card.setVisibility(View.VISIBLE);
+    }
+
+    private void closeCard() {
+        selected = null;
+        navigating = false;
+        clearRoute();
+        card.setVisibility(View.GONE);
+    }
+
+    @Nullable
+    private Location userLocation() {
+        return viewModel.getUserLocation().getValue();
+    }
+
+    private static boolean onCampus(@Nullable Location loc) {
+        return loc != null && UM_BOUNDS.contains(new LatLng(loc.getLatitude(), loc.getLongitude()));
+    }
+
+    /** Moves the camera to the user ("You are here"). Off campus, stays on UM and says why. */
+    private void centreOnUser(boolean userAsked) {
+        Location loc = userLocation();
+        if (map == null) return;
+        if (loc == null) {
+            if (userAsked) {
+                Toast.makeText(requireContext(), "Finding your location…", Toast.LENGTH_SHORT).show();
+                viewModel.refreshLocation();
+            }
+            return;
+        }
+        centredOnUser = true;
+        if (!onCampus(loc)) {
+            if (userAsked || !warnedOffCampus) {
+                warnedOffCampus = true;
+                Toast.makeText(requireContext(), "You're not on the UM campus, so the map stays on UM.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder()
+                .target(new LatLng(loc.getLatitude(), loc.getLongitude()))
+                .zoom(17.5).tilt(55.0).build()), 1000);
+    }
+
+    private void navigateToClosest() {
+        Location loc = userLocation();
+        if (loc == null) {
+            pendingClosest = true;
+            Toast.makeText(requireContext(), "Finding your location…", Toast.LENGTH_SHORT).show();
+            viewModel.refreshLocation();
+            return;
+        }
+        if (!onCampus(loc)) {
+            Toast.makeText(requireContext(), "Navigation works on the UM campus only. You seem to be off campus.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // The list is sorted nearest first; prefer one that is working
+        Dispenser best = null;
+        for (Dispenser d : visibleDispensers) {
+            if ("Working".equalsIgnoreCase(d.getStatus())) { best = d; break; }
+        }
+        if (best == null && !visibleDispensers.isEmpty()) best = visibleDispensers.get(0);
+        if (best == null) return;
+        hideKeyboard();
+        startNavigation(best);
+    }
+
+    /** Draws a walking route from the user to the dispenser and frames it. */
+    private void startNavigation(Dispenser d) {
+        Location loc = userLocation();
+        if (!onCampus(loc)) {
+            Toast.makeText(requireContext(), loc == null ? "Finding your location…"
+                    : "Navigation works on the UM campus only. You seem to be off campus.", Toast.LENGTH_LONG).show();
+            if (loc == null) viewModel.refreshLocation();
+            return;
+        }
+        selected = d;
+        navigating = true;
+        tvCardTitle.setText("Walking to " + d.getName());
+        tvCardInfo.setText("Finding a walking route…");
+        btnCardNavigate.setText("Google Maps");
+        card.setVisibility(View.VISIBLE);
+
+        final double fromLat = loc.getLatitude(), fromLng = loc.getLongitude();
+        final double toLat = d.getLatitude(), toLng = d.getLongitude();
+        routeExecutor.execute(() -> {
+            List<Point> path = new ArrayList<>();
+            double meters = -1, seconds = -1;
+            try {
+                URL url = new URL(String.format(Locale.US, ROUTE_URL, fromLng, fromLat, toLng, toLat));
+                HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "UMAquaMate/1.0 (UM student project)");
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject route = new JSONObject(sb.toString()).getJSONArray("routes").getJSONObject(0);
+                JSONArray coords = route.getJSONObject("geometry").getJSONArray("coordinates");
+                for (int i = 0; i < coords.length(); i++) {
+                    JSONArray p = coords.getJSONArray(i);
+                    path.add(Point.fromLngLat(p.getDouble(0), p.getDouble(1)));
+                }
+                meters = route.getDouble("distance");
+                seconds = route.getDouble("duration");
+            } catch (Exception e) {
+                path.clear(); // no internet or router down: fall back to a straight line
+            }
+            boolean straight = path.size() < 2;
+            if (straight) {
+                path.clear();
+                path.add(Point.fromLngLat(fromLng, fromLat));
+                path.add(Point.fromLngLat(toLng, toLat));
+                float[] res = new float[1];
+                Location.distanceBetween(fromLat, fromLng, toLat, toLng, res);
+                meters = res[0];
+                seconds = meters / WALK_SPEED_MPS;
+            } else {
+                // Join the route's ends to the exact dot positions
+                path.add(0, Point.fromLngLat(fromLng, fromLat));
+                path.add(Point.fromLngLat(toLng, toLat));
+            }
+            final double m = meters, s = seconds;
+            mainHandler.post(() -> showRoute(d, path, m, s, straight));
+        });
+    }
+
+    private void showRoute(Dispenser d, List<Point> path, double meters, double seconds, boolean straight) {
+        if (!isAdded() || map == null || mapStyle == null || !navigating || selected != d) return;
+        GeoJsonSource src = mapStyle.getSourceAs(ROUTE_SOURCE);
+        if (src != null) src.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(path)));
+
+        String dist = meters < 1000 ? Math.round(meters) + " m"
+                : String.format(Locale.US, "%.1f km", meters / 1000.0);
+        long mins = Math.max(1, Math.round(seconds / 60.0));
+        String info = mins + " min walk (" + dist + ")";
+        if (!d.getWhereText().isEmpty()) info += " • " + d.getWhereText();
+        if (straight) info += "\nStraight-line guide (walking route unavailable offline)";
+        tvCardInfo.setText(info);
+
+        LatLngBounds.Builder b = new LatLngBounds.Builder();
+        for (Point p : path) b.include(new LatLng(p.latitude(), p.longitude()));
+        CameraPosition fit = map.getCameraForLatLngBounds(b.build(), new int[]{120, 320, 120, 520});
+        if (fit != null) {
+            double zoom = Math.min(fit.zoom, 18.5);
+            map.animateCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder()
+                    .target(fit.target).zoom(zoom).tilt(45.0).bearing(0).build()), 1200);
+        }
+    }
+
+    private void clearRoute() {
+        if (mapStyle == null) return;
+        GeoJsonSource src = mapStyle.getSourceAs(ROUTE_SOURCE);
+        if (src != null) src.setGeoJson(FeatureCollection.fromFeatures(new Feature[0]));
+    }
+
+    /** Hands turn-by-turn walking directions to Google Maps if it's installed. */
+    private void openInGoogleMaps(Dispenser d) {
+        Uri nav = Uri.parse(String.format(Locale.US, "google.navigation:q=%f,%f&mode=w", d.getLatitude(), d.getLongitude()));
+        Intent i = new Intent(Intent.ACTION_VIEW, nav).setPackage("com.google.android.apps.maps");
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Uri web = Uri.parse(String.format(Locale.US,
+                    "https://www.google.com/maps/dir/?api=1&destination=%f,%f&travelmode=walking", d.getLatitude(), d.getLongitude()));
+            startActivity(new Intent(Intent.ACTION_VIEW, web));
+        }
+    }
+
+    private void openReport() {
+        if (selected != null) viewModel.setPreselectedReportLocation(selected.getName());
+        BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNavView);
+        if (nav != null) nav.setSelectedItemId(R.id.reportIssueFragment);
+        else NavHostFragment.findNavController(this).navigate(R.id.reportIssueFragment);
+    }
+
+    // ---------------------------------------------------------------- map layers
 
     private void onStyleLoaded(Style style) {
         mapStyle = style;
         add3dBuildingsIfMissing(style);
+        hideOffCampus(style);
 
         // Coloured bands showing which floors of a building have a dispenser
         style.addSource(new GeoJsonSource(FLOOR_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
@@ -160,6 +522,19 @@ public class MapFragment extends Fragment {
                 PropertyFactory.fillExtrusionHeight(Expression.get("top")),
                 PropertyFactory.fillExtrusionOpacity(0.9f));
         style.addLayer(floorLayer);
+
+        // Walking route, Google-Maps style: blue line with a white edge
+        style.addSource(new GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
+        style.addLayer(new LineLayer(ROUTE_CASING, ROUTE_SOURCE).withProperties(
+                PropertyFactory.lineColor("#FFFFFF"),
+                PropertyFactory.lineWidth(10f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)));
+        style.addLayer(new LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
+                PropertyFactory.lineColor("#1A73E8"),
+                PropertyFactory.lineWidth(6f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)));
 
         style.addSource(new GeoJsonSource(DISPENSER_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
         style.addLayer(new CircleLayer(DISPENSER_LAYER, DISPENSER_SOURCE).withProperties(
@@ -178,16 +553,69 @@ public class MapFragment extends Fragment {
                 PropertyFactory.textHaloWidth(1.5f),
                 PropertyFactory.textAllowOverlap(true)));
 
+        // "You are here": soft halo, blue dot, label (like Google Maps)
         style.addSource(new GeoJsonSource(USER_SOURCE, FeatureCollection.fromFeatures(new Feature[0])));
+        style.addLayer(new CircleLayer(USER_HALO, USER_SOURCE).withProperties(
+                PropertyFactory.circleRadius(22f),
+                PropertyFactory.circleColor("#1A73E8"),
+                PropertyFactory.circleOpacity(0.18f),
+                PropertyFactory.circleStrokeColor("#1A73E8"),
+                PropertyFactory.circleStrokeWidth(1f),
+                PropertyFactory.circleStrokeOpacity(0.35f)));
         style.addLayer(new CircleLayer(USER_LAYER, USER_SOURCE).withProperties(
-                PropertyFactory.circleRadius(7f),
+                PropertyFactory.circleRadius(8f),
                 PropertyFactory.circleColor("#1A73E8"),
                 PropertyFactory.circleStrokeColor("#FFFFFF"),
                 PropertyFactory.circleStrokeWidth(3f)));
+        style.addLayer(new SymbolLayer(USER_LABEL, USER_SOURCE).withProperties(
+                PropertyFactory.textField("You are here"),
+                PropertyFactory.textFont(new String[]{"Noto Sans Bold"}),
+                PropertyFactory.textSize(13f),
+                PropertyFactory.textOffset(new Float[]{0f, -2.2f}),
+                PropertyFactory.textColor("#1A73E8"),
+                PropertyFactory.textHaloColor("#FFFFFF"),
+                PropertyFactory.textHaloWidth(2f),
+                PropertyFactory.textAllowOverlap(true),
+                PropertyFactory.textIgnorePlacement(true)));
 
         drawDispensers();
         drawUserLocation();
         updateFloorHighlights();
+    }
+
+    /**
+     * Covers everything outside the UM outline so off-campus roads, shops and labels disappear,
+     * hides the base map's own shop/transport icons, and draws the campus edge.
+     */
+    private void hideOffCampus(Style style) {
+        for (org.maplibre.android.style.layers.Layer layer : style.getLayers()) {
+            String id = layer.getId();
+            if (id.startsWith("poi") || id.startsWith("airport") || id.contains("shield")
+                    || id.startsWith("aerialway") || id.contains("transit")) {
+                layer.setProperties(PropertyFactory.visibility(Property.NONE));
+            }
+        }
+
+        List<Point> hole = new ArrayList<>();
+        for (double[] p : UM_OUTLINE) hole.add(Point.fromLngLat(p[0], p[1]));
+        List<Point> outer = new ArrayList<>();
+        outer.add(Point.fromLngLat(101.40, 2.90));
+        outer.add(Point.fromLngLat(101.90, 2.90));
+        outer.add(Point.fromLngLat(101.90, 3.35));
+        outer.add(Point.fromLngLat(101.40, 3.35));
+        outer.add(Point.fromLngLat(101.40, 2.90));
+        List<List<Point>> rings = new ArrayList<>();
+        rings.add(outer);
+        rings.add(hole);
+
+        style.addSource(new GeoJsonSource(MASK_SOURCE, Feature.fromGeometry(Polygon.fromLngLats(rings))));
+        style.addLayer(new FillLayer(MASK_LAYER, MASK_SOURCE).withProperties(
+                PropertyFactory.fillColor("#EEF2F6"),
+                PropertyFactory.fillOpacity(1f)));
+        style.addLayer(new LineLayer(OUTLINE_LAYER, MASK_SOURCE).withProperties(
+                PropertyFactory.lineColor("#005A8D"),
+                PropertyFactory.lineWidth(2.5f),
+                PropertyFactory.lineDasharray(new Float[]{2f, 1.5f})));
     }
 
     /** The Liberty style normally has 3D buildings; add our own extrusion layer if it doesn't. */
@@ -216,7 +644,7 @@ public class MapFragment extends Fragment {
         String id = hits.get(0).getStringProperty("id");
         for (Dispenser d : visibleDispensers) {
             if (d.getId().equals(id)) {
-                openDetail(d);
+                focusDispenser(d);
                 return true;
             }
         }
@@ -227,50 +655,6 @@ public class MapFragment extends Fragment {
         viewModel.selectDispenser(dispenser);
         NavHostFragment.findNavController(this)
                 .navigate(R.id.action_mapFragment_to_dispenserDetailFragment);
-    }
-
-    private void setFilter(String filter) {
-        currentTempFilter = filter;
-        int primary = ContextCompat.getColor(requireContext(), R.color.um_blue_primary);
-        int accent = ContextCompat.getColor(requireContext(), R.color.um_teal_accent);
-        btnAll.setBackgroundTintList(ColorStateList.valueOf(filter.equals("ALL") ? primary : accent));
-        btnCold.setBackgroundTintList(ColorStateList.valueOf(filter.equals("COLD") ? primary : accent));
-        btnHot.setBackgroundTintList(ColorStateList.valueOf(filter.equals("HOT") ? primary : accent));
-        applyMapFilters();
-    }
-
-    private void applyMapFilters() {
-        List<Dispenser> all = viewModel.getDispenserList().getValue();
-        if (all == null) return;
-
-        visibleDispensers.clear();
-        String q = currentSearchQuery.toLowerCase();
-        for (Dispenser d : all) {
-            boolean matchesTemp = currentTempFilter.equals("ALL")
-                    || (currentTempFilter.equals("COLD") && d.hasCold())
-                    || (currentTempFilter.equals("HOT") && d.hasHot());
-            boolean matchesQuery = q.isEmpty()
-                    || d.getName().toLowerCase().contains(q)
-                    || d.getFacultyCode().toLowerCase().contains(q);
-            if (matchesTemp && matchesQuery) visibleDispensers.add(d);
-        }
-
-        // The list is sorted nearest first once a location is known, so index 0 is the nearest match.
-        if (!visibleDispensers.isEmpty()) {
-            highlightedDispenser = visibleDispensers.get(0);
-            btnOpenPin.setEnabled(true);
-            String prefix = highlightedDispenser.getDistanceMeters() >= 0 ? "Nearest: " : "Open: ";
-            btnOpenPin.setText(prefix + highlightedDispenser.getName()
-                    + " (" + visibleDispensers.size() + " found)");
-        } else {
-            highlightedDispenser = null;
-            btnOpenPin.setEnabled(false);
-            btnOpenPin.setText("No Dispensers Match Filter");
-        }
-        drawDispensers();
-        floorBands.clear(); // statuses or filter changed: rebuild the bands
-        bandsDirty = true;
-        updateFloorHighlights();
     }
 
     private void drawDispensers() {
@@ -291,7 +675,7 @@ public class MapFragment extends Fragment {
     private void drawUserLocation() {
         if (mapStyle == null) return;
         GeoJsonSource source = mapStyle.getSourceAs(USER_SOURCE);
-        Location loc = viewModel.getUserLocation().getValue();
+        Location loc = userLocation();
         if (source == null || loc == null) return;
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(loc.getLongitude(), loc.getLatitude())));
     }
@@ -409,6 +793,12 @@ public class MapFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         if (mapView != null) mapView.onSaveInstanceState(outState);
+    }
+
+    @Override
+    public void onDestroy() {
+        routeExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     @Override

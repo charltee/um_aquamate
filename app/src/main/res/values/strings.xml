@@ -9,11 +9,12 @@
     <string name="nav_detail">Dispenser Details</string>
 
     <!-- Map Screen -->
-    <string name="search_hint">Search faculty or college (e.g., FSKTM, KK8)</string>
+    <string name="search_hint">Search UM: faculty, college (e.g. FSKTM, KK8)</string>
     <string name="filter_all">All</string>
     <string name="filter_cold">Cold Water</string>
     <string name="filter_hot">Hot Water</string>
-    <string name="btn_view_sample_pin">Open Nearest Dispenser</string>
+    <string name="btn_view_sample_pin">Report a water dispenser</string>
+    <string name="btn_nav_closest">Navigate to closest water dispenser</string>
 
     <!-- Detail Screen -->
     <string name="detail_title">FSKTM Block A - Ground Floor</string>
