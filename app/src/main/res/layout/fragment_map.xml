@@ -6,7 +6,18 @@
     android:layout_height="match_parent"
     android:background="@color/bg_surface">
 
-    <!-- Campus Search Bar -->
+    <!-- 3D OpenStreetMap (MapLibre), locked to the UM campus -->
+    <org.maplibre.android.maps.MapView
+        android:id="@+id/mapView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#DCEEF8"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Floating search bar -->
     <AutoCompleteTextView
         android:id="@+id/actvCampusSearch"
         android:layout_width="0dp"
@@ -14,11 +25,16 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="12dp"
         android:layout_marginEnd="16dp"
-        android:background="@color/card_white"
-        android:elevation="2dp"
+        android:background="@drawable/bg_search"
+        android:completionThreshold="1"
+        android:drawableStart="@android:drawable/ic_menu_search"
+        android:drawablePadding="8dp"
+        android:elevation="4dp"
         android:hint="@string/search_hint"
+        android:imeOptions="actionSearch"
         android:inputType="text"
-        android:paddingStart="16dp"
+        android:maxLines="1"
+        android:paddingStart="12dp"
         android:paddingEnd="16dp"
         android:textColor="@color/text_primary"
         android:textSize="14sp"
@@ -26,78 +42,112 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Filter Buttons Row (Separated by 8dp for Accessibility) -->
+    <!-- Replaces the All / Cold / Hot filters -->
+    <Button
+        android:id="@+id/btnNavigateClosest"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:backgroundTint="@color/nav_blue"
+        android:drawableStart="@drawable/ic_navigate"
+        android:drawablePadding="6dp"
+        android:elevation="4dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:text="@string/btn_nav_closest"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/actvCampusSearch" />
+
+    <!-- "Where am I" button, like Google Maps -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabMyLocation"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
+        android:contentDescription="Show my location"
+        android:src="@drawable/ic_my_location"
+        app:backgroundTint="@color/card_white"
+        app:fabSize="mini"
+        app:layout_constraintBottom_toTopOf="@id/cardDispenser"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Card for a searched / navigated dispenser -->
     <LinearLayout
-        android:id="@+id/llFilterRow"
+        android:id="@+id/cardDispenser"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
-        android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
-        android:orientation="horizontal"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_card"
+        android:elevation="6dp"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/btnOpenPinDetail"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/actvCampusSearch">
-
-        <Button
-            android:id="@+id/btnFilterAll"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:backgroundTint="@color/um_blue_primary"
-            android:text="@string/filter_all"
-            android:textColor="@color/white"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnFilterCold"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:backgroundTint="@color/um_teal_accent"
-            android:text="@string/filter_cold"
-            android:textColor="@color/white"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnFilterHot"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:backgroundTint="@color/um_teal_accent"
-            android:text="@string/filter_hot"
-            android:textColor="@color/white"
-            android:textSize="13sp" />
-    </LinearLayout>
-
-    <!-- Map Container (Backend teammate will attach SupportMapFragment here) -->
-    <FrameLayout
-        android:id="@+id/mapContainer"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="12dp"
-        android:background="#DCEEF8"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/llFilterRow">
+        app:layout_constraintStart_toStartOf="parent">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/tvCardTitle"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:drawablePadding="8dp"
-            android:gravity="center"
-            android:text="Universiti Malaya Interactive Map\n(Google Maps SDK View)"
-            android:textColor="@color/um_blue_dark"
+            android:textColor="@color/text_primary"
             android:textSize="16sp"
-            android:textStyle="bold"
-            app:drawableTopCompat="@drawable/ic_water_drop" />
-    </FrameLayout>
+            android:textStyle="bold" />
 
-    <!-- Button to Simulate Tapping a Map Pin & Opening Detail Screen -->
+        <TextView
+            android:id="@+id/tvCardInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCardNavigate"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/nav_blue"
+                android:text="Navigate"
+                android:textAllCaps="false"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/btnCardDetails"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/um_blue_primary"
+                android:text="Details"
+                android:textAllCaps="false"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/btnCardClose"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:backgroundTint="#E5E7EB"
+                android:text="✕"
+                android:textColor="@color/text_primary" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom pill: report a dispenser -->
     <Button
         android:id="@+id/btnOpenPinDetail"
         android:layout_width="0dp"
@@ -105,10 +155,16 @@
         android:layout_marginStart="24dp"
         android:layout_marginEnd="24dp"
         android:layout_marginBottom="16dp"
-        android:backgroundTint="@color/um_blue_primary"
+        android:backgroundTint="@color/report_red"
+        android:drawableStart="@drawable/ic_report"
+        android:elevation="4dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
         android:text="@string/btn_view_sample_pin"
+        android:textAllCaps="false"
         android:textColor="@color/white"
         android:textSize="15sp"
+        android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />

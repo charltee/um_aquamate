@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+
 android {
     namespace = "com.example.um_aquamate"
     compileSdk {
@@ -42,4 +43,16 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
     implementation("androidx.navigation:navigation-fragment:2.7.7")
     implementation("androidx.navigation:navigation-ui:2.7.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-livedata:2.8.7")
+
+    // 3D OpenStreetMap map (MapLibre + OpenFreeMap tiles, no API key)
+    implementation("org.maplibre.gl:android-sdk:13.7.1")
+    // Fused location provider for distances (Week 11: Location)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // On-device AI: ML Kit image labeling for report photos
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    // Local database (Room)
+    implementation("androidx.room:room-runtime:2.7.2")
+    annotationProcessor("androidx.room:room-compiler:2.7.2")
 }
