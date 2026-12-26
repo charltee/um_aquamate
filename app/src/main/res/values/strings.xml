@@ -14,14 +14,14 @@
     <string name="filter_cold">Cold Water</string>
     <string name="filter_hot">Hot Water</string>
     <string name="btn_view_sample_pin">Preview Sample Dispenser (FSKTM)</string>
-    <string name="map_campus_title">Universiti Malaya</string>
-    <string name="map_campus_description">Chancellery · Kuala Lumpur campus</string>
     <string name="map_recenter">Show UM campus</string>
-    <string name="map_setup_title">Campus map unavailable</string>
-    <string name="map_setup_message">The in-app campus map is not configured yet. You can still view UM in Google Maps below.</string>
-    <string name="map_services_message">Google Play services is required for the campus map. Update Google Play services or use an emulator with Google APIs. You can also open the map below.</string>
-    <string name="map_open_external">Open in Google Maps</string>
-    <string name="map_no_browser">No app is available to open Google Maps.</string>
+    <string name="map_error_title">Unable to load the campus map</string>
+    <string name="map_error_message">Check your internet connection and try again. You can also open the UM campus in OpenStreetMap.</string>
+    <string name="map_retry">Try again</string>
+    <string name="map_loading">Loading campus map</string>
+    <string name="map_description">Interactive OpenStreetMap of Universiti Malaya</string>
+    <string name="map_open_external">Open in OpenStreetMap</string>
+    <string name="map_no_browser">No browser is available to open this map link.</string>
 
     <!-- Detail Screen -->
     <string name="detail_title">FSKTM Block A - Ground Floor</string>

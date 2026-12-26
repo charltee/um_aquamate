@@ -72,22 +72,45 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Keep map attribution and zoom controls above the sample dispenser button. -->
+    <Button
+        android:id="@+id/btnRecenterCampus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:minHeight="48dp"
+        android:backgroundTint="@color/um_blue_primary"
+        android:text="@string/map_recenter"
+        android:textColor="@color/white"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/llFilterRow" />
+
+    <!-- Native buttons stay outside the map's controls and licence attribution. -->
     <FrameLayout
         android:id="@+id/mapArea"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp"
         app:layout_constraintBottom_toTopOf="@id/btnOpenPinDetail"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/llFilterRow">
+        app:layout_constraintTop_toBottomOf="@id/btnRecenterCampus">
 
-        <FrameLayout
-            android:id="@+id/mapContainer"
+        <WebView
+            android:id="@+id/campusMapWebView"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent"
+            android:contentDescription="@string/map_description" />
+
+        <ProgressBar
+            android:id="@+id/mapLoadingSpinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="16dp"
+            android:contentDescription="@string/map_loading" />
 
         <LinearLayout
             android:id="@+id/mapStatusContainer"
@@ -103,20 +126,30 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="@string/map_setup_title"
+                android:text="@string/map_error_title"
                 android:textColor="@color/um_blue_dark"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/mapSetupMessage"
+                android:id="@+id/mapErrorMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:gravity="center"
-                android:text="@string/map_setup_message"
+                android:text="@string/map_error_message"
                 android:textColor="@color/text_secondary"
                 android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnRetryMap"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:backgroundTint="@color/um_blue_primary"
+                android:text="@string/map_retry"
+                android:textColor="@color/white" />
 
             <Button
                 android:id="@+id/btnOpenCampusMap"
@@ -129,17 +162,6 @@
                 android:textColor="@color/white" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnRecenterCampus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="8dp"
-            android:minHeight="48dp"
-            android:backgroundTint="@color/um_blue_primary"
-            android:text="@string/map_recenter"
-            android:textColor="@color/white"
-            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Button to Simulate Tapping a Map Pin & Opening Detail Screen -->
