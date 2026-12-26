@@ -72,29 +72,74 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Map Container (Backend teammate will attach SupportMapFragment here) -->
+    <!-- Keep map attribution and zoom controls above the sample dispenser button. -->
     <FrameLayout
-        android:id="@+id/mapContainer"
+        android:id="@+id/mapArea"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginTop="12dp"
-        android:background="#DCEEF8"
-        app:layout_constraintBottom_toBottomOf="parent"
+        android:layout_marginBottom="8dp"
+        app:layout_constraintBottom_toTopOf="@id/btnOpenPinDetail"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/llFilterRow">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <FrameLayout
+            android:id="@+id/mapContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/mapStatusContainer"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:drawablePadding="8dp"
             android:gravity="center"
-            android:text="Universiti Malaya Interactive Map\n(Google Maps SDK View)"
-            android:textColor="@color/um_blue_dark"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:drawableTopCompat="@drawable/ic_water_drop" />
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/map_setup_title"
+                android:textColor="@color/um_blue_dark"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/mapSetupMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/map_setup_message"
+                android:textColor="@color/text_secondary"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnOpenCampusMap"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:backgroundTint="@color/um_blue_primary"
+                android:text="@string/map_open_external"
+                android:textColor="@color/white" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnRecenterCampus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="8dp"
+            android:minHeight="48dp"
+            android:backgroundTint="@color/um_blue_primary"
+            android:text="@string/map_recenter"
+            android:textColor="@color/white"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Button to Simulate Tapping a Map Pin & Opening Detail Screen -->

@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
 
+// Keep the key in the ignored local.properties file or supply it through CI.
+val mapsApiKey = providers.environmentVariable("MAPS_API_KEY")
+    .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText.map { contents ->
+            Properties().apply { load(contents.reader()) }.getProperty("MAPS_API_KEY", "")
+        })
+    .getOrElse("")
+    .trim()
+val mapsApiKeyConfigured = mapsApiKey.isNotEmpty() && mapsApiKey != "YOUR_API_KEY"
+
 android {
+    buildFeatures {
+        resValues = true
+    }
+
     namespace = "com.example.um_aquamate"
     compileSdk {
         version = release(37)
@@ -16,6 +32,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["MAPS_API_KEY"] =
+            if (mapsApiKeyConfigured) mapsApiKey else "MAPS_API_KEY_NOT_CONFIGURED"
+        resValue("bool", "maps_api_key_configured", mapsApiKeyConfigured.toString())
     }
 
     buildTypes {
@@ -33,6 +52,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.play.services.maps)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
