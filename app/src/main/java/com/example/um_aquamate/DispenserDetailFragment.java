@@ -7,6 +7,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -32,6 +33,7 @@ public class DispenserDetailFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(requireActivity()).get(AquaMateViewModel.class);
 
+        ImageView ivPhoto = view.findViewById(R.id.ivDispenserPhoto);
         TextView tvTitle = view.findViewById(R.id.tvDetailTitle);
         TextView tvStatus = view.findViewById(R.id.tvDetailStatus);
         TextView tvTemp = view.findViewById(R.id.tvDetailTemp);
@@ -41,6 +43,41 @@ public class DispenserDetailFragment extends Fragment {
 
         viewModel.getSelectedDispenser().observe(getViewLifecycleOwner(), dispenser -> {
             if (dispenser == null) return;
+
+            // Load dispenser photo from res/drawable if available
+            int photoResId = 0;
+            String photoName = dispenser.getPhotoName();
+            if (photoName != null && !photoName.trim().isEmpty()) {
+                photoResId = requireContext().getResources().getIdentifier(
+                        photoName.trim(), "drawable", requireContext().getPackageName());
+            }
+            if (photoResId == 0 && dispenser.getId() != null) {
+                // Try dispenser_<id> (e.g. dispenser_1)
+                photoResId = requireContext().getResources().getIdentifier(
+                        "dispenser_" + dispenser.getId(), "drawable", requireContext().getPackageName());
+            }
+            if (photoResId == 0 && dispenser.getFacultyCode() != null) {
+                // Try dispenser_<faculty_code> (e.g. dispenser_fsktm_a)
+                String codeSlug = dispenser.getFacultyCode().toLowerCase(java.util.Locale.US).replaceAll("[^a-z0-9_]", "_");
+                photoResId = requireContext().getResources().getIdentifier(
+                        "dispenser_" + codeSlug, "drawable", requireContext().getPackageName());
+            }
+
+            if (ivPhoto != null) {
+                if (photoResId != 0) {
+                    ivPhoto.setImageResource(photoResId);
+                    ivPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    ivPhoto.setPadding(0, 0, 0, 0);
+                    ivPhoto.setImageTintList(null);
+                } else {
+                    // Default placeholder icon
+                    ivPhoto.setImageResource(R.drawable.ic_water_drop);
+                    ivPhoto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    int padPx = (int) (48 * getResources().getDisplayMetrics().density);
+                    ivPhoto.setPadding(padPx, padPx, padPx, padPx);
+                    ivPhoto.setImageTintList(ContextCompat.getColorStateList(requireContext(), R.color.um_blue_primary));
+                }
+            }
 
             tvTitle.setText(dispenser.getName());
             String where = dispenser.getWhereText();

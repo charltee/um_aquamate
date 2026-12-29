@@ -33,6 +33,9 @@ public class Dispenser {
     public String locationNote;
     /** True when the map position is a best guess that still needs checking on site. */
     public boolean approximate;
+    /** Resource name of the photo in res/drawable (without extension), e.g. "dispenser_1". */
+    @ColumnInfo(name = "photo_name")
+    public String photoName;
 
     /** Distance from the user in metres, worked out from GPS at runtime (not stored). -1 = unknown. */
     @Ignore
@@ -58,6 +61,8 @@ public class Dispenser {
     @NonNull public String getId() { return id; }
     public String getName() { return name; }
     public String getFacultyCode() { return facultyCode; }
+    public String getPhotoName() { return photoName; }
+    public void setPhotoName(String photoName) { this.photoName = photoName; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public boolean hasCold() { return cold; }

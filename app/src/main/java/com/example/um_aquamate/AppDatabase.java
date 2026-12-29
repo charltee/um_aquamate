@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@Database(entities = {Dispenser.class, IssueReport.class}, version = 2, exportSchema = false)
+@Database(entities = {Dispenser.class, IssueReport.class}, version = 3, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract AquaMateDao dao();
@@ -72,7 +72,7 @@ public abstract class AppDatabase extends RoomDatabase {
         d.add(new Dispenser("24", "Faculty of Science, Dataran Sains", "Dataran Sains", "", "Temporarily moved to the back because of construction", 3.1220400, 101.6538655, true));
         d.add(new Dispenser("25", "Faculty of Science Lecture Hall Complex", "FS KDK", "0,1", "", 3.1252394, 101.6541491, false));
         d.add(new Dispenser("26", "Faculty of Science Chemistry Lab Building", "FS Kimia", "1", "", 3.1261684, 101.6540133, false));
-        d.add(new Dispenser("27", "B04, Institute of Biological Sciences (Microbiology & Molecular Genetics)", "B04", "", "", 3.1220837, 101.6588070, false));
+        d.add(new Dispenser("27", "B04, Institute of Biological Sciences (Microbiology & Molecular Genetics)", "IBS", "0", "", 3.1220837, 101.6588070, false));
         d.add(new Dispenser("28", "Faculty of Engineering Block D", "FK D", "0", "Position approximate", 3.1174744, 101.6551023, true));
         d.add(new Dispenser("29", "Faculty of Engineering Block G", "FK G", "0", "Position approximate", 3.1176800, 101.6548500, true));
         d.add(new Dispenser("30", "Faculty of Engineering Block E", "FK E", "0", "Position approximate", 3.1172600, 101.6553600, true));
@@ -87,7 +87,7 @@ public abstract class AppDatabase extends RoomDatabase {
         d.add(new Dispenser("39", "Sports Centre (Pusat Sukan)", "Sukan", "1", "", 3.1301553, 101.6592693, false));
         d.add(new Dispenser("40", "Asia-Europe Institute", "AEI", "1", "Near the toilet", 3.1253603, 101.6592671, false));
         d.add(new Dispenser("41", "Institute for Advanced Studies (IAS) Gazebo", "IAS", "", "Gazebo in front of IAS", 3.1245726, 101.6594666, false));
-        d.add(new Dispenser("42", "B21 Ambang Asuhan Jepun", "B21", "1", "Beside ABT3", 3.1224648, 101.6598298, false));
+        d.add(new Dispenser("42", "B21 Ambang Asuhan Jepun", "AAJ", "1", "Beside ABT3", 3.1224648, 101.6598298, false));
         d.add(new Dispenser("43", "Kompleks Perdanasiswa (KPS) Block D", "KPS D", "3", "Pantry", 3.1205765, 101.6555146, false));
         return d;
     }
