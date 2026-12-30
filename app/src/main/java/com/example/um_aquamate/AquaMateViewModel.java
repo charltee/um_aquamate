@@ -1,21 +1,40 @@
 package com.example.um_aquamate;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Application;
+import android.content.pm.PackageManager;
 import android.location.Location;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Shared state for all screens. Dispensers and reports come from the Room database,
+ * and each dispenser's distance is worked out from the phone's GPS location
+ * (or defaults to UM FSKTM Block A if the user is outside the UM campus).
+ */
 public class AquaMateViewModel extends AndroidViewModel {
+
+    // Matches UM_BOUNDS in MapFragment.java
+    private static final double UM_MIN_LAT = 3.1135;
+    private static final double UM_MAX_LAT = 3.1350;
+    private static final double UM_MIN_LNG = 101.6380;
+    private static final double UM_MAX_LNG = 101.6645;
+
+    // Fallback demo location: UM FSKTM Block A
+    private static final double FSKTM_LAT = 3.1282419;
+    private static final double FSKTM_LNG = 101.6506831;
 
     private final AquaMateDao dao;
     private final FusedLocationProviderClient locationClient;
@@ -76,13 +95,45 @@ public class AquaMateViewModel extends AndroidViewModel {
         }
     }
 
-    /** Hardcoded to UM FSKTM Block A for testing/demo. */
+    private boolean isOnUmCampus(Location loc) {
+        if (loc == null) return false;
+        double lat = loc.getLatitude();
+        double lng = loc.getLongitude();
+        return lat >= UM_MIN_LAT && lat <= UM_MAX_LAT
+                && lng >= UM_MIN_LNG && lng <= UM_MAX_LNG;
+    }
+
+    private Location getFsktmLocation() {
+        Location fsktm = new Location("demo_fsktm");
+        fsktm.setLatitude(FSKTM_LAT);
+        fsktm.setLongitude(FSKTM_LNG);
+        return fsktm;
+    }
+
+    /**
+     * Asks the fused location provider for the current position.
+     * If permission is missing, GPS is unavailable, or the user is outside the UM campus,
+     * falls back to UM FSKTM Block A.
+     */
     @SuppressLint("MissingPermission")
     public void refreshLocation() {
-        Location fsktm = new Location("demo");
-        fsktm.setLatitude(3.1282419);   // FSKTM Block A
-        fsktm.setLongitude(101.6506831);
-        userLocation.setValue(fsktm);
+        boolean fine = ContextCompat.checkSelfPermission(getApplication(),
+                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(getApplication(),
+                Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            userLocation.setValue(getFsktmLocation());
+            return;
+        }
+        locationClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+                .addOnSuccessListener(location -> {
+                    if (isOnUmCampus(location)) {
+                        userLocation.setValue(location);
+                    } else {
+                        userLocation.setValue(getFsktmLocation());
+                    }
+                })
+                .addOnFailureListener(e -> userLocation.setValue(getFsktmLocation()));
     }
 
     public LiveData<Location> getUserLocation() { return userLocation; }
